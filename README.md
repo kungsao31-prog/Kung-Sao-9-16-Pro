@@ -5,9 +5,11 @@ Android starter app and Node.js API for Khmer video translation.
 ## Current status
 
 - Android: Kotlin + Jetpack Compose starter UI, video picker and 9:16 preview.
-- Backend: text translation endpoint and asynchronous video analysis endpoint.
-- Video analysis currently returns a Khmer-translated transcript with timestamps and speaker/gender labels.
-- **This is not yet a complete dubbing/export pipeline.** Khmer speech generation, speaker-matched audio, audio/video mixing, subtitle burn-in, OCR text masking and final MP4 export still need implementation.
+- Backend: text translation endpoint and asynchronous video-job endpoint.
+- Video analysis returns Khmer-translated dialogue segments with timestamps and speaker/gender labels.
+- The current job worker generates Khmer TTS for returned dialogue segments, mixes generated speech with reduced original audio, and exports a downloadable MP4.
+- A configurable rectangular blur can be applied during MP4 rendering.
+- Automatic OCR-based text detection/replacement, subtitle burn-in, and true multi-chunk analysis are not implemented yet. The current worker analyzes the uploaded video as one job.
 
 ## Backend setup
 
@@ -50,7 +52,7 @@ Returns a `translated` Khmer text field.
 
 `POST /api/video/jobs`
 
-Send multipart form data with the video in the `video` field. The endpoint returns a `jobId`. Poll `GET /api/video/jobs/:id` until the status is `completed` or `failed`. A completed result contains transcript segments and speaker/gender labels; it does not contain a dubbed MP4.
+Send multipart form data with the video in the `video` field. The endpoint returns HTTP 202 and a `jobId`. Poll `GET /api/video/jobs/:id` until `status` is `completed` or `failed`. A completed job returns transcript `result`, `downloadUrl`, and `progress: 100`. Download the MP4 from the returned `downloadUrl`. Optional multipart fields include `blur` (JSON: `mode`, `x`, `y`, `w`, `h`, `amt`); when `mode` is `off`, no blur is applied.
 
 The current upload limit is 200 MB per video. Processing depends on Gemini API availability, quotas and supported video formats.
 
@@ -60,10 +62,10 @@ Open the repository in Android Studio, allow Gradle sync, then choose **Build > 
 
 ## Roadmap
 
-1. Connect Android UI to the backend health, translation and video-job endpoints.
-2. Add Khmer TTS and speaker-to-voice assignment.
-3. Mix generated Khmer speech with video audio and preserve timing.
-4. Add subtitle rendering, OCR-based Chinese text masking/replacement and 9:16 MP4 export.
-5. Add reliable job persistence, file cleanup and Android Downloads saving.
+1. Add OCR-based Chinese/English/Thai/Vietnamese text detection and masking.
+2. Add subtitle burn-in and selectable 9:16 crop/fit rendering.
+3. Implement real chunk-by-chunk analysis for long videos.
+4. Add persistent job storage and durable output-file hosting; current job records and files are temporary to the server instance.
+5. Add integration tests for upload, TTS, audio mixing, blur, and MP4 download.
 
 A successful backend health check or video analysis does not mean the final dubbing features are complete.

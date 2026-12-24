@@ -66,7 +66,7 @@ function runFFmpeg(args) {
   });
 }
 
-async function createDubbedMp4(inputPath, segments, jobDir) {
+async function createDubbedMp4(inputPath, segments, jobDir, blur = {}) {
   const usable = (Array.isArray(segments) ? segments : []).filter(s =>
     typeof s.khmer === 'string' && s.khmer.trim() && Number.isFinite(Number(s.start)) && Number(s.start) >= 0
   ).slice(0, 100);
@@ -99,8 +99,24 @@ async function createDubbedMp4(inputPath, segments, jobDir) {
     labels.push(`[voice${i}]`);
   });
   filters.push(`${labels.join('')}amix=inputs=${labels.length}:duration=first:dropout_transition=0,alimiter=limit=0.95[aout]`);
-  args.push('-filter_complex', filters.join(';'), '-map', '0:v:0', '-map', '[aout]',
-    '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', outputPath);
+
+  // Blur a configurable rectangle on the rendered video. Coordinates are percentages.
+  let videoMap = '0:v:0';
+  if (blur && blur.mode !== 'off') {
+    const x = Math.max(0, Math.min(90, Number(blur.x ?? 10))) / 100;
+    const y = Math.max(0, Math.min(95, Number(blur.y ?? 72))) / 100;
+    const w = Math.max(5, Math.min(100, Number(blur.w ?? 80))) / 100;
+    const h = Math.max(3, Math.min(50, Number(blur.h ?? 12))) / 100;
+    const radius = Math.max(2, Math.min(28, Number(blur.amt ?? 10)));
+    filters.push(`[0:v]split=2[base][blurSrc]`);
+    filters.push(`[blurSrc]crop=w='trunc(iw*${w}/2)*2':h='trunc(ih*${h}/2)*2':x='iw*${x}':y='ih*${y}',boxblur=${radius}:2[blurred]`);
+    filters.push(`[base][blurred]overlay=x='W*${x}':y='H*${y}'[vout]`);
+    videoMap = '[vout]';
+  }
+
+  args.push('-filter_complex', filters.join(';'), '-map', videoMap, '-map', '[aout]',
+    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23',
+    '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', outputPath);
   await runFFmpeg(args);
   return outputPath;
 }
@@ -286,7 +302,9 @@ app.post('/api/video/jobs', (req, res, next) => {
     job.progress = 50;
     const jobDir = path.join(uploadDir, jobId);
     fs.mkdirSync(jobDir, { recursive: true });
-    job.outputPath = await createDubbedMp4(req.file.path, result.segments, jobDir);
+    let blur = {};
+    try { blur = JSON.parse(req.body?.blur || '{}'); } catch {}
+    job.outputPath = await createDubbedMp4(req.file.path, result.segments, jobDir, blur);
     job.downloadUrl = `/api/video/jobs/${jobId}/download`;
     job.status = 'completed';
     job.progress = 100;
