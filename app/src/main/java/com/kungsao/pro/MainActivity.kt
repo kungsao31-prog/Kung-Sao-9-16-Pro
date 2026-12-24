@@ -63,7 +63,7 @@ import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-private const val DEFAULT_BACKEND = "https://kung-sao-9-16-pro-g7us.onrender.com"
+private const val DEFAULT_BACKEND = "https://kung-sao-9-16-pro-1.onrender.com"
 private const val MAX_UPLOAD_BYTES = 200L * 1024L * 1024L
 
 private val httpClient: OkHttpClient = OkHttpClient.Builder()
