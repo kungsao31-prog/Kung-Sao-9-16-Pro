@@ -24,7 +24,8 @@ const keys = [
   process.env.GEMINI_API_KEY_2,
   process.env.GEMINI_API_KEY_3,
   process.env.GEMINI_API_KEY_4,
-  process.env.GEMINI_API_KEY_5
+  process.env.GEMINI_API_KEY_5,
+  process.env.GEMINI_API_KEY_6
 ].filter(Boolean);
 
 let keyCursor = 0;
@@ -66,6 +67,15 @@ function runFFmpeg(args) {
   });
 }
 
+function srtTime(seconds) {
+  const ms = Math.max(0, Math.round(Number(seconds || 0) * 1000));
+  const hh = String(Math.floor(ms / 3600000)).padStart(2, '0');
+  const mm = String(Math.floor((ms % 3600000) / 60000)).padStart(2, '0');
+  const ss = String(Math.floor((ms % 60000) / 1000)).padStart(2, '0');
+  const mmm = String(ms % 1000).padStart(3, '0');
+  return `${hh}:${mm}:${ss},${mmm}`;
+}
+
 async function createDubbedMp4(inputPath, segments, jobDir) {
   const usable = (Array.isArray(segments) ? segments : []).filter(s =>
     typeof s.khmer === 'string' && s.khmer.trim() && Number.isFinite(Number(s.start)) && Number(s.start) >= 0
@@ -88,7 +98,13 @@ async function createDubbedMp4(inputPath, segments, jobDir) {
     }
     audios.push({ path: audioPath, start: Number(segment.start) });
   }
-  const outputPath = path.join(jobDir, 'Kung-Sao-Khmer-Dubbed.mp4');
+  const outputPath = path.join(jobDir, 'Kung-Sao-Khmer-Dubbed-1080x1920.mp4');
+  const srtPath = path.join(jobDir, 'Kung-Sao-Khmer-Subtitles.srt');
+  const srt = usable.map((segment, index) => {
+    const end = Math.max(Number(segment.start) + 0.5, Number(segment.end) || Number(segment.start) + 3);
+    return `${index + 1}\\n${srtTime(segment.start)} --> ${srtTime(end)}\\n${String(segment.khmer).replace(/\\r?\\n/g, ' ')}`;
+  }).join('\\n\\n');
+  fs.writeFileSync(srtPath, srt + '\\n', 'utf8');
   const args = ['-y', '-i', inputPath];
   audios.forEach(a => args.push('-i', a.path));
   const filters = ['[0:a]volume=0.16[original]'];
@@ -100,9 +116,12 @@ async function createDubbedMp4(inputPath, segments, jobDir) {
   });
   filters.push(`${labels.join('')}amix=inputs=${labels.length}:duration=first:dropout_transition=0,alimiter=limit=0.95[aout]`);
   args.push('-filter_complex', filters.join(';'), '-map', '0:v:0', '-map', '[aout]',
-    '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', outputPath);
+    '-vf', 'scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1',
+    '-r', '30', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23',
+    '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest',
+    '-movflags', '+faststart', outputPath);
   await runFFmpeg(args);
-  return outputPath;
+  return { mp4Path: outputPath, srtPath };
 }
 
 async function analyzeVideo(filePath, mimeType) {
@@ -213,6 +232,8 @@ app.get('/api/health', (_req, res) => {
     geminiKeysConfigured: keys.length,
     videoUpload: true,
     videoAnalysis: true,
+    output: { width: 1080, height: 1920, aspectRatio: '9:16', format: 'mp4' },
+    subtitleExport: true,
     model: MODEL
   });
 });
@@ -286,8 +307,11 @@ app.post('/api/video/jobs', (req, res, next) => {
     job.progress = 50;
     const jobDir = path.join(uploadDir, jobId);
     fs.mkdirSync(jobDir, { recursive: true });
-    job.outputPath = await createDubbedMp4(req.file.path, result.segments, jobDir);
+    const rendered = await createDubbedMp4(req.file.path, result.segments, jobDir);
+    job.outputPath = rendered.mp4Path;
+    job.srtPath = rendered.srtPath;
     job.downloadUrl = `/api/video/jobs/${jobId}/download`;
+    job.subtitleDownloadUrl = `/api/video/jobs/${jobId}/subtitles`;
     job.status = 'completed';
     job.progress = 100;
 
@@ -316,8 +340,17 @@ app.get('/api/video/jobs/:id', (req, res) => {
     progress: job.progress,
     error: job.error || null,
     result: job.status === 'completed' ? job.result : null,
-    downloadUrl: job.status === 'completed' ? job.downloadUrl : null
+    downloadUrl: job.status === 'completed' ? job.downloadUrl : null,
+    subtitleDownloadUrl: job.status === 'completed' ? job.subtitleDownloadUrl : null
   });
+});
+
+app.get('/api/video/jobs/:id/subtitles', (req, res) => {
+  const job = jobs.get(req.params.id);
+  if (!job || job.status !== 'completed' || !job.srtPath || !fs.existsSync(job.srtPath)) {
+    return res.status(404).json({ error: 'Khmer SRT subtitles are not ready or have expired' });
+  }
+  res.download(job.srtPath, 'Kung-Sao-Khmer-Subtitles.srt');
 });
 
 app.get('/api/video/jobs/:id/download', (req, res) => {
