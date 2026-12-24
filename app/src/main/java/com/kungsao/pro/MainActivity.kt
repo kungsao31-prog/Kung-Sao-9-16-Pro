@@ -232,6 +232,7 @@ fun VideoTranslatorScreen() {
     var translatedText by remember { mutableStateOf("") }
     var working by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
+    var readyDownloadUrl by remember { mutableStateOf<String?>(null) }
 
     val videoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -242,6 +243,7 @@ fun VideoTranslatorScreen() {
             status = "បានជ្រើសរើស៖ $selectedName • កំពុងរៀបចំ Preview"
             translatedText = ""
             progress = 0f
+            readyDownloadUrl = null
         } else {
             status = "មិនទាន់បានជ្រើសរើសវីដេអូ"
         }
@@ -297,6 +299,7 @@ fun VideoTranslatorScreen() {
                 working = true
                 progress = 0.02f
                 translatedText = ""
+                readyDownloadUrl = null
                 status = "កំពុងរៀបចំឯកសារវីដេអូ…"
 
                 scope.launch {
@@ -406,26 +409,14 @@ fun VideoTranslatorScreen() {
 
                                     val downloadPath = json.optString("downloadUrl", "")
                                     if (downloadPath.isNotBlank()) {
-                                        val downloadUrl = if (
+                                        readyDownloadUrl = if (
                                             downloadPath.startsWith("http://") ||
                                             downloadPath.startsWith("https://")
                                         ) downloadPath else "$baseUrl/${downloadPath.trimStart('/')}"
-                                        val downloadRequest = DownloadManager.Request(Uri.parse(downloadUrl))
-                                            .setTitle("Kung Sao Khmer Dubbed MP4")
-                                            .setDescription("កំពុងទាញយកវីដេអូបកប្រែជាខ្មែរ")
-                                            .setMimeType("video/mp4")
-                                            .setNotificationVisibility(
-                                                DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
-                                            )
-                                            .setDestinationInExternalPublicDir(
-                                                Environment.DIRECTORY_DOWNLOADS,
-                                                "Kung-Sao-Khmer-Dubbed.mp4"
-                                            )
-                                        val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-                                        manager.enqueue(downloadRequest)
-                                        status = "រួចរាល់ • MP4 កំពុងទាញយកទៅ Downloads"
+                                        status = "រួចរាល់ • សូមចុចប៊ូតុង ទាញយក MP4"
                                     } else {
-                                        status = "បកប្រែរួចរាល់ ប៉ុន្តែគ្មានតំណទាញយក MP4"
+                                        readyDownloadUrl = null
+                                        status = "បកប្រែរួចរាល់ ប៉ុន្តែ Server មិនបានផ្ញើតំណ MP4"
                                     }
                                     progress = 1f
                                     completed = true
@@ -466,6 +457,34 @@ fun VideoTranslatorScreen() {
         }
 
         Text(status, color = Color(0xFF63E6E2), fontSize = 14.sp)
+
+        if (readyDownloadUrl != null && !working) {
+            Button(
+                onClick = {
+                    try {
+                        val downloadRequest = DownloadManager.Request(Uri.parse(readyDownloadUrl!!))
+                            .setTitle("Kung Sao Khmer Dubbed MP4")
+                            .setDescription("កំពុងទាញយកវីដេអូបកប្រែជាខ្មែរ")
+                            .setMimeType("video/mp4")
+                            .setNotificationVisibility(
+                                DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+                            )
+                            .setDestinationInExternalPublicDir(
+                                Environment.DIRECTORY_DOWNLOADS,
+                                "Kung-Sao-Khmer-Dubbed.mp4"
+                            )
+                        val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                        manager.enqueue(downloadRequest)
+                        status = "បានចាប់ផ្ដើមទាញយក MP4 • ពិនិត្យក្នុង Downloads"
+                    } catch (error: Exception) {
+                        status = "មិនអាចទាញយក MP4៖ ${error.message}"
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("⬇ ទាញយកវីដេអូ MP4")
+            }
+        }
 
         if (translatedText.isNotBlank()) {
             Text("អត្ថបទបកប្រែជាភាសាខ្មែរ", color = Color.White, fontSize = 18.sp)
