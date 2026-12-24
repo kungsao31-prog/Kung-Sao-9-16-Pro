@@ -1,69 +1,50 @@
 # Kung Sao 9:16 Pro
 
-Android starter app and Node.js API for Khmer video translation.
+Khmer video translation and dubbing Android app with a Node.js / FFmpeg backend.
 
-## Current status
+## Current backend capabilities
 
-- Android: Kotlin + Jetpack Compose starter UI, video picker and 9:16 preview.
-- Backend: text translation endpoint and asynchronous video analysis endpoint.
-- Video analysis currently returns a Khmer-translated transcript with timestamps and speaker/gender labels.
-- **This is not yet a complete dubbing/export pipeline.** Khmer speech generation, speaker-matched audio, audio/video mixing, subtitle burn-in, OCR text masking and final MP4 export still need implementation.
+- Gemini video analysis and Khmer dialogue translation with timestamps and speaker gender.
+- Khmer neural speech generation using Piseth (male) and Sreymom (female) voices.
+- Mixes Khmer speech with original video audio (original audio currently set to 16%).
+- Exports portrait **1080 × 1920 (9:16) MP4** using FFmpeg H.264/AAC.
+- Creates a Khmer SRT subtitle file and exposes a separate download endpoint.
+- Asynchronous job status and MP4 download endpoints.
+- Supports up to six Gemini API key slots configured on the server.
+
+## Important limitations
+
+This is an incremental implementation, not yet the complete feature set originally requested. Automatic OCR/text-region blur, draggable blur editing, logo/title overlays, uploaded SRT import/burn-in, human voice-cover recording/mixing, 60-second chunk processing, pause/resume, durable job storage and Android SRT-download UI are not implemented yet. Android currently downloads the completed MP4 through the system Download Manager. The backend job store is in memory, and Render instances with ephemeral storage/restarts can interrupt jobs or remove output files.
+
+The 9:16 export currently center-crops to fill the frame. This can cut off content near the sides or top/bottom; a fit-with-background option is not implemented yet.
 
 ## Backend setup
-
-The backend files (`server.js`, `package.json`, and `.env.example`) are in the repository root. Do not run `cd backend`.
 
 Requirements: Node.js 20 or newer.
 
 1. Run `npm install`.
 2. Copy `.env.example` to `.env`.
-3. Add at least one Gemini API key as `GEMINI_API_KEY_1`. Optional additional keys: `GEMINI_API_KEY_2` through `GEMINI_API_KEY_5`.
+3. Add Gemini keys as `GEMINI_API_KEY_1` through `GEMINI_API_KEY_6`. At least one key is required.
 4. Run `npm start`.
-5. Open `/api/health` to check the service.
+5. Check `/api/health`.
 
-Optional environment variable: `GEMINI_MODEL` (default: `gemini-2.5-flash`).
+Optional: `GEMINI_MODEL` (default `gemini-2.5-flash`).
 
-Keep API keys on the server. Never put them in the Android app or commit the real `.env` file.
+**Security:** keep real Gemini API keys in Render environment variables or the server's private `.env`. Never put keys in the Android app or commit them to GitHub.
 
 ## API
 
-### Health
+- `GET /api/health` — backend status and output profile.
+- `POST /api/translate` — translate text into Khmer.
+- `POST /api/video/jobs` — upload a video as multipart field `video`; returns a job ID.
+- `GET /api/video/jobs/:id` — poll job status and result.
+- `GET /api/video/jobs/:id/download` — download the rendered MP4.
+- `GET /api/video/jobs/:id/subtitles` — download the generated Khmer SRT.
 
-`GET /api/health`
+Upload limit: 200 MB. Processing depends on Gemini availability/quota and Render service limits.
 
-### Text translation
+## Android APK
 
-`POST /api/translate`
+Open the repository in Android Studio, sync Gradle, then select **Build > Build Bundle(s) / APK(s) > Build APK(s)**. The debug APK is normally at `app/build/outputs/apk/debug/`.
 
-JSON body:
-
-```json
-{
-  "text": "你好",
-  "sourceLanguage": "Chinese"
-}
-```
-
-Returns a `translated` Khmer text field.
-
-### Video analysis
-
-`POST /api/video/jobs`
-
-Send multipart form data with the video in the `video` field. The endpoint returns a `jobId`. Poll `GET /api/video/jobs/:id` until the status is `completed` or `failed`. A completed result contains transcript segments and speaker/gender labels; it does not contain a dubbed MP4.
-
-The current upload limit is 200 MB per video. Processing depends on Gemini API availability, quotas and supported video formats.
-
-## Build the Android APK
-
-Open the repository in Android Studio, allow Gradle sync, then choose **Build > Build Bundle(s) / APK(s) > Build APK(s)**. The debug APK is normally generated at `app/build/outputs/apk/debug/`.
-
-## Roadmap
-
-1. Connect Android UI to the backend health, translation and video-job endpoints.
-2. Add Khmer TTS and speaker-to-voice assignment.
-3. Mix generated Khmer speech with video audio and preserve timing.
-4. Add subtitle rendering, OCR-based Chinese text masking/replacement and 9:16 MP4 export.
-5. Add reliable job persistence, file cleanup and Android Downloads saving.
-
-A successful backend health check or video analysis does not mean the final dubbing features are complete.
+The Android app currently uploads a selected video, polls the backend job and downloads the completed MP4 to Downloads. Additional editor controls and workflows remain on the roadmap.
