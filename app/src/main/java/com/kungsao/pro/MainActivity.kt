@@ -469,7 +469,12 @@ fun VideoTranslatorScreen() {
 
         if (translatedText.isNotBlank()) {
             Text("អត្ថបទបកប្រែជាភាសាខ្មែរ", color = Color.White, fontSize = 18.sp)
-            Text(translatedText, color = Color.White, fontSize = 14.sp)
+            Text(
+                translatedText,
+                color = Color.White,
+                fontSize = 18.sp,
+                lineHeight = 32.sp
+            )
         }
 
         Text(
