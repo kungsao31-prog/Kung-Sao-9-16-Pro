@@ -179,10 +179,6 @@ TRANSCRIPTION AND KHMER QUALITY RULES:
 - Preserve speaker identity and distinguish male/female speakers where possible.
 - If speech is unclear, do not fabricate it; translate only the clearly understood words.
 
-Identify the spoken dialogue and important scenes.
-Translate dialogue naturally into Khmer.
-Preserve speaker identity and distinguish male and female speakers.
-
 Return ONLY valid JSON:
 {
   "title": "Khmer video title",
