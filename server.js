@@ -67,6 +67,15 @@ function runFFmpeg(args) {
   });
 }
 
+function normalizeKhmerText(value) {
+  return String(value ?? '')
+    .normalize('NFC')
+    .replace(/[\\u200B-\\u200F\\uFEFF]/g, '')
+    .replace(/\\r?\\n/g, ' ')
+    .replace(/[ \\t]+/g, ' ')
+    .trim();
+}
+
 function srtTime(seconds) {
   const ms = Math.max(0, Math.round(Number(seconds || 0) * 1000));
   const hh = String(Math.floor(ms / 3600000)).padStart(2, '0');
@@ -170,14 +179,16 @@ async function analyzeVideo(filePath, mimeType) {
             text: `
 Analyze the audio dialogue carefully and create accurate, complete Khmer subtitles for every clearly audible spoken line.
 
-TRANSCRIPTION AND KHMER QUALITY RULES:
-- First identify the exact words actually spoken. Do not guess, invent, summarize, or skip audible words.
-- Translate each complete sentence or natural phrase into fluent conversational Khmer, preserving the speaker's exact meaning.
-- Write proper Khmer Unicode in NFC normalization. Include every required consonant, dependent vowel, independent vowel, diacritic, and final consonant. Never omit vowels or marks. Never use Latin transliteration instead of Khmer letters.
-- Do not split a Khmer word across segments. Keep phrase boundaries natural and readable.
-- Use accurate start/end timestamps matching the actual speech. Keep segments chronological and avoid overlap unless speakers overlap.
+STRICT TRANSCRIPTION AND KHMER PROOFREADING:
+- Listen to the audio dialogue, not the on-screen text. Transcribe every clearly audible spoken phrase before translating it.
+- Translate the FULL meaning of each spoken phrase into natural, complete conversational Khmer. Do not summarize, shorten, omit small words, or replace a full sentence with a short caption.
+- Preserve names, numbers, negation, questions, and the speaker's intended meaning. Do not add words that were not spoken.
+- Write standard Khmer Unicode. Check every Khmer word before returning it: include the correct consonant, dependent vowel, independent vowel, subscripts, diacritics, and final consonant wherever required. Never drop a vowel or diacritic. Do not output broken syllables, Latin transliteration, or phonetic approximations.
+- Keep each complete Khmer word intact. Do not split words between segments. Use natural phrase boundaries and punctuation.
+- After drafting each translation, proofread it once more for missing Khmer vowels/marks and grammar. If uncertain about a source word, do not invent it; translate only the clearly audible meaning.
+- Set start/end timestamps to the actual spoken phrase boundaries. Keep segments chronological and non-overlapping unless two speakers genuinely overlap.
 - Preserve speaker identity and distinguish male/female speakers where possible.
-- If speech is unclear, do not fabricate it; translate only the clearly understood words.
+- Keep the Khmer text concise enough to speak naturally in the same time window, but never remove meaningful words just to make it shorter.
 
 Return ONLY valid JSON:
 {
