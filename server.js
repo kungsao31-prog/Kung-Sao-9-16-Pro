@@ -101,10 +101,12 @@ async function createDubbedMp4(inputPath, segments, jobDir) {
   const outputPath = path.join(jobDir, 'Kung-Sao-Khmer-Dubbed-1080x1920.mp4');
   const srtPath = path.join(jobDir, 'Kung-Sao-Khmer-Subtitles.srt');
   const srt = usable.map((segment, index) => {
-    const end = Math.max(Number(segment.start) + 0.5, Number(segment.end) || Number(segment.start) + 3);
-    return `${index + 1}\\n${srtTime(segment.start)} --> ${srtTime(end)}\\n${String(segment.khmer).replace(/\\r?\\n/g, ' ')}`;
-  }).join('\\n\\n');
-  fs.writeFileSync(srtPath, srt + '\\n', 'utf8');
+    const start = Math.max(0, Number(segment.start) || 0);
+    const end = Math.max(start + 0.8, Number(segment.end) || start + 3);
+    const khmerLine = String(segment.khmer).normalize('NFC').replace(/\r?\n/g, ' ').replace(/[ \t]+/g, ' ').trim();
+    return [String(index + 1), srtTime(start) + ' --> ' + srtTime(end), khmerLine].join('\n');
+  }).join('\n\n');
+  fs.writeFileSync(srtPath, srt + '\n', 'utf8');
   const args = ['-y', '-i', inputPath];
   audios.forEach(a => args.push('-i', a.path));
   const filters = ['[0:a]volume=0.16[original]'];
@@ -166,7 +168,16 @@ async function analyzeVideo(filePath, mimeType) {
           },
           {
             text: `
-Analyze this video and prepare Khmer subtitles.
+Analyze the audio dialogue carefully and create accurate, complete Khmer subtitles for every clearly audible spoken line.
+
+TRANSCRIPTION AND KHMER QUALITY RULES:
+- First identify the exact words actually spoken. Do not guess, invent, summarize, or skip audible words.
+- Translate each complete sentence or natural phrase into fluent conversational Khmer, preserving the speaker's exact meaning.
+- Write proper Khmer Unicode in NFC normalization. Include every required consonant, dependent vowel, independent vowel, diacritic, and final consonant. Never omit vowels or marks. Never use Latin transliteration instead of Khmer letters.
+- Do not split a Khmer word across segments. Keep phrase boundaries natural and readable.
+- Use accurate start/end timestamps matching the actual speech. Keep segments chronological and avoid overlap unless speakers overlap.
+- Preserve speaker identity and distinguish male/female speakers where possible.
+- If speech is unclear, do not fabricate it; translate only the clearly understood words.
 
 Identify the spoken dialogue and important scenes.
 Translate dialogue naturally into Khmer.
@@ -197,12 +208,19 @@ Do not invent dialogue if speech is unclear.
 
       const text = result.text || '';
       const clean = text.replace(/```json|```/g, '').trim();
-      const parsed = JSON.parse(clean);
+      const jsonStart = clean.indexOf('{');
+      const jsonEnd = clean.lastIndexOf('}');
+      if (jsonStart < 0 || jsonEnd <= jsonStart) throw new Error('Gemini did not return valid JSON');
+      const parsed = JSON.parse(clean.slice(jsonStart, jsonEnd + 1));
 
       if (!Array.isArray(parsed.segments)) {
         throw new Error('Invalid subtitle segments');
       }
-
+      parsed.segments = parsed.segments
+        .filter(segment => segment && typeof segment.khmer === 'string' && segment.khmer.trim())
+        .map(segment => ({ ...segment, start: Math.max(0, Number(segment.start) || 0), end: Math.max((Number(segment.start) || 0) + 0.8, Number(segment.end) || (Number(segment.start) || 0) + 3), khmer: segment.khmer.normalize('NFC').replace(/\s+/g, ' ').trim() }))
+        .sort((a, b) => a.start - b.start);
+      if (!parsed.segments.length) throw new Error('Gemini returned no readable Khmer dialogue');
       return parsed;
 
     } catch (error) {
